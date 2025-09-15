@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Rural Classroom — Light</title>
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<style>
+  /* ---- Simple, light, responsive UI with small animations ---- */
+  :root{
+    --bg1:#f7fbff; --bg2:#ffffff; --accent:#4facfe; --accent-2:#00f2fe; --muted:#6b7280;
+  }
+  *{box-sizing:border-box}
+  body{
+    font-family:Inter, system-ui, Arial, sans-serif;
+    margin:0; background:linear-gradient(135deg,var(--bg1),var(--bg2)); min-height:100vh;
+    display:flex; align-items:flex-start; justify-content:center; padding:28px;
+  }
+  .app{
+    width:100%; max-width:1200px; display:grid; grid-template-columns: 380px 1fr; gap:20px;
+  }
+
+  /* Left panel */
+  .panel {
+    background:#fff; border-radius:12px; padding:18px; box-shadow:0 8px 24px rgba(15,23,42,0.06);
+    animation:pop .35s ease;
+  }
+  @keyframes pop{ from{opacity:0; transform:scale(.995)} to{opacity:1; transform:none} }
+  h1{font-size:18px;margin:0 0 12px;color:#0f172a}
+  label{display:block;font-size:13px;color:var(--muted); margin:8px 0 6px}
+  input[type=text], input[type=password], select {
+    width:100%; padding:10px;border-radius:8px;border:1px solid #e6eef8;
+    background:#fafcff; outline:none; font-size:14px;
+  }
+  button.btn {
+    width:100%; padding:10px; border-radius:8px; border:0; background:linear-gradient(90deg,var(--accent),var(--accent-2));
+    color:white; font-weight:600; cursor:pointer; margin-top:12px; transition:transform .12s ease;
+  }
+  button.btn:active{ transform:translateY(1px) }
+
+  .muted{color:var(--muted); font-size:13px;}
+  .small{font-size:12px;color:#8892a6}
+
+  /* Right - conference area */
+  .room {
+    display:flex; flex-direction:column; gap:12px;
+  }
+  .stage{
+    background:#fff; border-radius:12px; padding:12px; height:480px; display:grid; grid-template-rows:48px 1fr 64px; gap:8px;
+  }
+  .controls{display:flex; gap:8px; align-items:center}
+  .video-grid{ display:grid; grid-template-columns: repeat(auto-fill,minmax(220px,1fr)); gap:8px; align-content:start; overflow:auto; padding:6px; }
+  video{ width:100%; height:140px; border-radius:8px; background:#000; object-fit:cover; }
+
+  .toolbar{ display:flex; gap:8px; align-items:center; }
+  .icon-btn{ padding:8px 10px; border-radius:8px; border:1px solid #e6eef8; background:#fbfdff; cursor:pointer }
+  .icon-btn.active{ background:linear-gradient(90deg,var(--accent),var(--accent-2)); color:white; border:0 }
+
+  /* whiteboard */
+  #whiteboard { border-radius:8px; background:#fff; width:100%; height:100%; border:1px solid #eef3f8; cursor:crosshair; }
+
+  /* compressor UI */
+  .comp-row{ display:flex; gap:8px; align-items:center; }
+  .comp-row input{ flex:1 }
+
+  /* responsiveness */
+  @media(max-width:980px){
+    .app{ grid-template-columns: 1fr; }
+    .stage{ height:420px }
+  }
+</style>
+</head>
+<body>
+  <div class="app">
+    <!-- LEFT: room / compressors / controls -->
+    <div class="panel">
+      <h1>Remote Classroom (Light)</h1>
+
+      <div id="lobby">
+        <label>Room ID</label>
+        <input id="roomIdInput" type="text" placeholder="room-123" />
+        <label>Password (optional)</label>
+        <input id="roomPass" type="password" placeholder="room password" />
+        <div style="display:flex; gap:8px; margin-top:10px">
+          <button id="createBtn" class="btn">Create Room (Teacher)</button>
+          <button id="joinBtn" class="btn" style="background:linear-gradient(90deg,#e2e8f0,#cbd5e1); color:#0f172a">Join</button>
+        </div>
+        <p class="small">Create a room as teacher (you will be teacher). Share ID + password with students.</p>
+      </div>
+
+      <hr style="margin:14px 0;border:none;border-top:1px solid #f0f4fa">
+
+      <h1 style="font-size:15px">Video Compressor</h1>
+      <div class="comp-row">
+        <input id="videoFile" type="file" accept="video/*"/>
+      </div>
+      <label>Quality</label>
+      <select id="crfSelect"><option value="23">High (23)</option><option value="28" selected>Balanced (28)</option><option value="32">Low (32)</option></select>
+      <button id="uploadVideoBtn" class="btn" style="margin-top:8px">Upload & Compress</button>
+      <p id="videoStatus" class="small muted"></p>
+
+      <hr style="margin:14px 0;border:none;border-top:1px solid #f0f4fa">
+
+      <h1 style="font-size:15px">Resource Compressor (PDF/PPT)</h1>
+      <div class="comp-row">
+        <input id="resourceFile" type="file" accept=".pdf,.ppt,.pptx" />
+      </div>
+      <label>PDF Quality</label>
+      <select id="pdfQuality"><option value="ebook">Balanced</option><option value="screen">Max Compress</option><option value="printer">High Quality</option></select>
+      <button id="uploadResourceBtn" class="btn" style="margin-top:8px">Upload & Compress</button>
+      <p id="resourceStatus" class="small muted"></p>
+
+    </div>
+
+    <!-- RIGHT: conference / whiteboard / videos -->
+    <div class="room">
+      <div class="stage">
+        <div class="controls">
+          <div style="display:flex; gap:8px; align-items:center; flex:1">
+            <div id="roomInfo" class="muted">Not in room</div>
+            <div style="margin-left:auto" class="toolbar">
+              <button id="btnToggleCam" class="icon-btn">Camera</button>
+              <button id="btnToggleMic" class="icon-btn">Mic</button>
+              <button id="btnScreen" class="icon-btn">Share Screen</button>
+              <button id="btnWhiteboard" class="icon-btn">Whiteboard</button>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex; gap:10px; height:100%;">
+          <div style="flex:1; display:flex; flex-direction:column; gap:8px;">
+            <div class="video-grid" id="videoGrid">
+              <!-- dynamic video elements -->
+            </div>
+          </div>
+
+          <!-- whiteboard panel -->
+          <div style="width:360px; display:flex; flex-direction:column; gap:8px;">
+            <div style="background:#fff; border-radius:10px; padding:8px; border:1px solid #f0f6fb">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <div class="muted">Whiteboard (teacher only can draw)</div>
+                <div>
+                  <button id="wbClear" class="icon-btn">Clear</button>
+                  <button id="wbDownload" class="icon-btn">Save</button>
+                </div>
+              </div>
+            </div>
+            <canvas id="whiteboard" width="1024" height="768"></canvas>
+            <div class="small muted">Whiteboard strokes are broadcast when teacher draws.</div>
+          </div>
+        </div>
+
+        <div style="display:flex; gap:8px; align-items:center;">
+          <input id="chatInput" type="text" placeholder="Type message..." style="flex:1; padding:10px; border-radius:8px; border:1px solid #eef6ff">
+          <button id="sendChat" class="icon-btn">Send</button>
+        </div>
+      </div>
+
+      <div style="display:flex; gap:8px;">
+        <div style="flex:1; background:#fff; padding:12px; border-radius:8px; box-shadow:0 8px 20px rgba(2,6,23,.03)">
+          <div class="muted" style="margin-bottom:8px">Chat / Events</div>
+          <div id="log" style="height:120px; overflow:auto; font-size:13px; color:#0f172a"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+/* ----------------- front-end JS: signaling, WebRTC mesh, whiteboard, compressor UIs ----------------- */
+
+const socket = io();
+
+// UI refs
+const createBtn = document.getElementById("createBtn");
+const joinBtn = document.getElementById("joinBtn");
+const roomIdInput = document.getElementById("roomIdInput");
+const roomPass = document.getElementById("roomPass");
+const roomInfo = document.getElementById("roomInfo");
+const videoGrid = document.getElementById("videoGrid");
+const videoFile = document.getElementById("videoFile");
+const uploadVideoBtn = document.getElementById("uploadVideoBtn");
+const videoStatus = document.getElementById("videoStatus");
+const resourceFile = document.getElementById("resourceFile");
+const uploadResourceBtn = document.getElementById("uploadResourceBtn");
+const resourceStatus = document.getElementById("resourceStatus");
+const crfSelect = document.getElementById("crfSelect");
+const pdfQuality = document.getElementById("pdfQuality");
+
+const btnToggleCam = document.getElementById("btnToggleCam");
+const btnToggleMic = document.getElementById("btnToggleMic");
+const btnScreen = document.getElementById("btnScreen");
+const btnWhiteboard = document.getElementById("btnWhiteboard");
+const whiteboard = document.getElementById("whiteboard");
+const wbClear = document.getElementById("wbClear");
+const wbDownload = document.getElementById("wbDownload");
+const logDiv = document.getElementById("log");
+const chatInput = document.getElementById("chatInput");
+const sendChat = document.getElementById("sendChat");
+
+// global
+let localStream = null;
+let localVideoEl = null;
+let pcMap = {}; // peerId -> RTCPeerConnection
+let dataChannels = {}; // peerId -> dataChannel (optional)
+let mySocketId = null;
+let roomId = null;
+let isTeacher = false;
+let teacherId = null;
+const STUN = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
+
+// helper: log
+function log(msg){
+  const p = document.createElement("div"); p.textContent = msg;
+  logDiv.appendChild(p); logDiv.scrollTop = logDiv.scrollHeight;
+}
+
+// attach local video to grid
+function attachLocalStream() {
+  if (!localStream) return;
+  if (!localVideoEl) {
+    const v = document.createElement("video");
+    v.autoplay = true; v.muted = true; v.playsInline = true;
+    v.id = "localVideo";
+    v.style.border = "2px solid #eef7ff";
+    v.width = 320;
+    videoGrid.prepend(v);
+    localVideoEl = v;
+  }
+  localVideoEl.srcObject = localStream;
+}
+
+// create remote video element
+function createRemoteVideo(peerId) {
+  let v = document.createElement("video");
+  v.autoplay = true; v.playsInline = true; v.id = "v_"+peerId;
+  v.dataset.peer = peerId;
+  videoGrid.appendChild(v);
+  return v;
+}
+
+// create peer connection and optionally create offer
+async function createPeer(peerId, isInitiator) {
+  if (pcMap[peerId]) return pcMap[peerId];
+  const pc = new RTCPeerConnection(STUN);
+  pcMap[peerId] = pc;
+
+  // attach local tracks
+  if (localStream) {
+    localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+  }
+
+  // datachannel for control
+  if (isInitiator) {
+    const dc = pc.createDataChannel("chat");
+    dc.onmessage = (ev) => log("DC from "+peerId+": "+ev.data);
+    dataChannels[peerId] = dc;
+  } else {
+    pc.ondatachannel = (ev) => {
+      const ch = ev.channel;
+      ch.onmessage = (e)=> log("DC from "+peerId+": "+e.data);
+      dataChannels[peerId] = ch;
+    };
+  }
+
+  pc.ontrack = (ev) => {
+    let v = document.getElementById("v_"+peerId);
+    if (!v) v = createRemoteVideo(peerId);
+    v.srcObject = ev.streams[0];
+  };
+
+  pc.onicecandidate = (event) => {
+    if (event.candidate) {
+      socket.emit("signal", { to: peerId, data: { type: "ice", candidate: event.candidate } });
+    }
+  };
+
+  // if initiator, create offer
+  if (isInitiator) {
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    socket.emit("signal", { to: peerId, data: { type: "offer", sdp: offer } });
+  }
+
+  return pc;
+}
+
+// handle inbound signals
+socket.on("connect", () => {
+  mySocketId = socket.id;
+  log("connected: " + mySocketId);
+});
+
+socket.on("signal", async ({ from, data }) => {
+  if (!pcMap[from]) {
+    // create non-initiator pc
+    await createPeer(from, false);
+  }
+  const pc = pcMap[from];
+  try {
+    if (data.type === "offer") {
+      await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      socket.emit("signal", { to: from, data: { type: "answer", sdp: answer } });
+    } else if (data.type === "answer") {
+      await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+    } else if (data.type === "ice" && data.candidate) {
+      await pc.addIceCandidate(new RTCIceCandidate(data.candidate));
+    }
+  } catch (e) {
+    console.error("signal error", e);
+  }
+});
+
+// when someone new joins, create offer if we exist in room
+socket.on("peer-joined", async ({ id }) => {
+  log("peer-joined: " + id);
+  // create initiator offer to them
+  await createPeer(id, true);
+});
+
+// when someone leaves
+socket.on("peer-left", ({ id }) => {
+  log("peer-left: " + id);
+  // cleanup
+  if (pcMap[id]) {
+    try { pcMap[id].close(); } catch(e){}
+    delete pcMap[id];
+  }
+  const el = document.getElementById("v_"+id);
+  if (el) el.remove();
+});
+
+// when room created
+socket.on("room-created", ({ roomId }) => {
+  roomInfo.textContent = `Room: ${roomId} (teacher)`;
+  log(`Room ${roomId} created`);
+});
+
+// when room ended
+socket.on("room-ended", () => {
+  alert("Room ended by teacher");
+  window.location.reload();
+});
+
+// whiteboard data from server
+socket.on("whiteboard-data", (payload) => {
+  // draw incoming stroke
+  drawStrokeRemote(payload);
+});
+
+socket.on("chat", ({ from, text }) => {
+  log(`[${from}] ${text}`);
+});
+
+/* ---------- Room create / join actions ---------- */
+createBtn.onclick = async () => {
+  const rid = roomIdInput.value.trim();
+  const pass = roomPass.value || "";
+  if (!rid) { alert("Enter room id"); return; }
+  socket.emit("create-room", { roomId: rid, password: pass }, (resp) => {
+    if (!resp.ok) return alert(resp.reason || "create failed");
+    isTeacher = true;
+    roomId = rid;
+    teacherId = socket.id;
+    roomInfo.textContent = `Room: ${roomId} (teacher)`;
+    // acquire media for teacher (higher quality)
+    startLocalStream({ video: { width:1280, height:720, frameRate:20 }, audio: true });
+  });
+};
+
+joinBtn.onclick = () => {
+  const rid = roomIdInput.value.trim();
+  const pass = roomPass.value || "";
+  if (!rid) return alert("Enter room id");
+  socket.emit("join-room", { roomId: rid, password: pass }, async (resp) => {
+    if (!resp.ok) return alert(resp.reason || "join failed");
+    roomId = rid;
+    teacherId = resp.teacherId;
+    roomInfo.textContent = `Room: ${roomId}`;
+    log("Peers in room: " + resp.peers.join(", "));
+    // get low-bitrate camera for students
+    startLocalStream({ video: { width:640, height:360, frameRate:15 }, audio: true }).then(async () => {
+      // create peer connections to existing peers (we will be initiator to each)
+      for (const peerId of resp.peers) {
+        await createPeer(peerId, true);
+      }
+    });
+  });
+};
+
+/* ---------- local media ---------- */
+async function startLocalStream(constraints) {
+  try {
+    localStream = await navigator.mediaDevices.getUserMedia(constraints);
+    attachLocalStream();
+    // if already in room and peers exist, add tracks to each pc
+    for (const pid in pcMap) {
+      localStream.getTracks().forEach(t => pcMap[pid].addTrack(t, localStream));
+    }
+  } catch (e) {
+    console.error("getUserMedia err", e);
+    alert("Camera/microphone not available");
+  }
+}
+
+// toggle cam/mic
+btnToggleCam.onclick = () => {
+  if (!localStream) return;
+  const tracks = localStream.getVideoTracks();
+  if (tracks.length) {
+    tracks.forEach(t => t.enabled = !t.enabled);
+    btnToggleCam.classList.toggle("active");
+  }
+};
+btnToggleMic.onclick = () => {
+  if (!localStream) return;
+  const tracks = localStream.getAudioTracks();
+  if (tracks.length) {
+    tracks.forEach(t => t.enabled = !t.enabled);
+    btnToggleMic.classList.toggle("active");
+  }
+};
+
+/* ---------- screen share (teacher only) ---------- */
+let screenStream = null;
+btnScreen.onclick = async () => {
+  if (!isTeacher) return alert("Only teacher can screen-share");
+  if (!screenStream) {
+    try {
+      screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+      // add tracks to local stream + to all peer connections
+      localStream && screenStream.getTracks().forEach(track => {
+        for (const pid in pcMap) pcMap[pid].addTrack(track, screenStream);
+      });
+      // show teacher's screen as extra video element
+      const v = document.createElement("video"); v.autoplay = true; v.playsInline = true; v.srcObject = screenStream; v.style.border="2px solid #cfe8ff";
+      v.id = "screenLocal"; videoGrid.prepend(v);
+      socket.emit("screen-toggle", { roomId, on: true });
+      btnScreen.classList.add("active");
+      screenStream.getVideoTracks()[0].onended = () => {
+        // stop share
+        btnScreen.click();
+      };
+    } catch (e) { console.error(e); }
+  } else {
+    // stop
+    screenStream.getTracks().forEach(t => t.stop());
+    const el = document.getElementById("screenLocal");
+    if (el) el.remove();
+    screenStream = null;
+    socket.emit("screen-toggle", { roomId, on: false });
+    btnScreen.classList.remove("active");
+  }
+};
+
+/* ---------- whiteboard (teacher draws and emits) ---------- */
+const ctx = whiteboard.getContext("2d");
+let drawing = false;
+let last = null;
+
+function setStrokeStyle() { ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 2; ctx.lineCap = "round"; }
+
+whiteboard.addEventListener("pointerdown", (e) => {
+  if (!isTeacher) return;
+  drawing = true; last = getPos(e);
+});
+whiteboard.addEventListener("pointermove", (e) => {
+  if (!drawing) return;
+  const p = getPos(e);
+  drawLine(last, p, true);
+  last = p;
+});
+whiteboard.addEventListener("pointerup", () => { drawing = false; last = null; });
+whiteboard.addEventListener("pointerleave", () => { drawing = false; last = null; });
+
+function getPos(e) {
+  const r = whiteboard.getBoundingClientRect();
+  const x = (e.clientX - r.left) * (whiteboard.width / r.width);
+  const y = (e.clientY - r.top) * (whiteboard.height / r.height);
+  return { x, y };
+}
+function drawLine(a, b, emit) {
+  setStrokeStyle();
+  ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  if (emit && roomId) {
+    const payload = { a, b, color: ctx.strokeStyle, w: ctx.lineWidth };
+    socket.emit("whiteboard-data", { roomId, payload });
+  }
+}
+function drawStrokeRemote(payload) {
+  ctx.beginPath(); ctx.moveTo(payload.a.x, payload.a.y); ctx.lineTo(payload.b.x, payload.b.y); ctx.strokeStyle = payload.color; ctx.lineWidth = payload.w; ctx.stroke();
+}
+wbClear.onclick = () => {
+  if (!isTeacher) return;
+  ctx.clearRect(0,0,whiteboard.width, whiteboard.height);
+  socket.emit("whiteboard-data", { roomId, payload: { clear: true } });
+};
+wbDownload.onclick = () => {
+  const url = whiteboard.toDataURL("image/png");
+  const a = document.createElement("a"); a.href = url; a.download = "whiteboard.png"; a.click();
+};
+
+// handle clear command
+socket.on("whiteboard-data", (payload) => {
+  if (payload.clear) ctx.clearRect(0,0,whiteboard.width,whiteboard.height);
+});
+
+/* ---------- chat ---------- */
+sendChat.onclick = () => {
+  const t = chatInput.value.trim();
+  if (!t || !roomId) return;
+  socket.emit("chat", { roomId, text: t });
+  log(`[me] ${t}`); chatInput.value = "";
+};
+
+/* ---------- compressor UI ---------- */
+uploadVideoBtn.onclick = async () => {
+  const f = videoFile.files[0];
+  if (!f) return alert("select a video");
+  videoStatus.textContent = "Uploading & compressing...";
+  const fd = new FormData();
+  fd.append("video", f);
+  fd.append("crf", crfSelect.value);
+  try {
+    const res = await fetch("/upload", { method: "POST", body: fd });
+    if (!res.ok) throw new Error(await res.text());
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a"); a.href = url; a.download = "compressed.mp4"; a.click();
+    videoStatus.textContent = `Done. Original ${(f.size/1024/1024).toFixed(2)}MB`;
+  } catch (e) {
+    console.error(e); videoStatus.textContent = "Compression failed";
+  }
+};
+
+uploadResourceBtn.onclick = async () => {
+  const f = resourceFile.files[0];
+  if (!f) return alert("select a resource");
+  resourceStatus.textContent = "Uploading & compressing...";
+  const fd = new FormData(); fd.append("resource", f); fd.append("pdfQuality", pdfQuality.value);
+  try {
+    const res = await fetch("/upload-resource", { method: "POST", body: fd });
+    if (!res.ok) throw new Error(await res.text());
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a"); a.href = url; a.download = "resource_compressed.pdf"; a.click();
+    resourceStatus.textContent = `Done. Original ${(f.size/1024/1024).toFixed(2)}MB`;
+  } catch (e) {
+    console.error(e); resourceStatus.textContent = "Resource compression failed";
+  }
+};
+
+</script>
+</body>
+</html>
